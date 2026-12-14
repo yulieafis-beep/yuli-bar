@@ -1,0 +1,6 @@
+SystemUI_decompiled/
+manual-build/
+*.apk
+*.apk.idsig
+*.dex
+*.class
