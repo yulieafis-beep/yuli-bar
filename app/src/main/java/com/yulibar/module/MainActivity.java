@@ -52,6 +52,9 @@ public class MainActivity extends Activity {
     private boolean showBatteryPercent = true;
     private String batteryPercentPos = "right"; // right | left | inside
     private boolean showVolte = true;
+    private boolean showCarrier = true;
+    private boolean showChargingBolt = true;
+    private boolean showChargingAnim = true;
 
     private String clockStyle = "default";
     private int clockSize = 12;
@@ -59,6 +62,9 @@ public class MainActivity extends Activity {
     private int batteryTextSize = 12;
     private int speedTextSize = 12;
     private String netText = "5G+";
+    private String carrierText = "";
+    private String carrierPos = "bottom_right";
+    private int carrierTextSize = 11;
     private int netTextSize = 13;
     private int netTextY = 2;
     private String volteText = "voLTE";
@@ -80,12 +86,11 @@ public class MainActivity extends Activity {
     private final String[] BAR_STYLE_NAMES = {"2 Baris (Custom)", "1 Baris (Custom)"};
 
     private final String[] BATTERY_VALS = {
-            "oneui", "ios16", "ios15", "origami", "smiley",
+            "oneui", "ios15", "origami", "smiley",
             "inverter", "faintui", "heart", "circle", "stock17"
     };
     private final String[] BATTERY_NAMES = {
             "One UI 7 (Round Pill)",
-            "iOS 16 (Horizontal)",
             "iOS 15 (Horizontal)",
             "Origami (Folded Capsule)",
             "Smiley (Face Battery)",
@@ -93,14 +98,60 @@ public class MainActivity extends Activity {
             "FaintUI (Segmented Bars)",
             "Heart (Heart Shape)",
             "Circle",
-            "Stock ROM Default (Android 17)"
+            "iOS 16 (Horizontal)"
     };
 
     private final String[] BAT_PERCENT_POS_VALS = {"right", "left", "inside"};
     private final String[] BAT_PERCENT_POS_NAMES = {"Sebelah Kanan Baterai", "Sebelah Kiri Baterai", "Di Dalam Ikon"};
 
-    private final String[] SIGNAL_VALS = {"bars", "dots", "ios"};
-    private final String[] SIGNAL_NAMES = {"Batang (Bars)", "Bulat (Dots)", "Kapsul (iOS)"};
+    private final String[] SIGNAL_VALS = {
+            "dots",
+            "ios",
+            "aquarium",
+            "daun",
+            "dec",
+            "deep",
+            "dora",
+            "equal",
+            "faintui",
+            "forlorn",
+            "gradicon",
+            "huawei",
+            "inside",
+            "nothingdot",
+            "odin",
+            "pills",
+            "rel",
+            "roman",
+            "round",
+            "scroll",
+            "stack",
+            "zigzag"
+    };
+    private final String[] SIGNAL_NAMES = {
+            "Bulat (Dots)",
+            "Kapsul (iOS)",
+            "Aquarium Signal",
+            "Daun Signal",
+            "Dec Signal",
+            "Deep Signal",
+            "Dora Signal",
+            "Equal Signal",
+            "FaintUI Signal",
+            "Forlorn Signal",
+            "Gradicon Signal",
+            "Huawei Signal",
+            "Inside Signal",
+            "NothingDot Signal",
+            "Odin Signal",
+            "Pills Signal",
+            "Rel Signal",
+            "Roman Signal",
+            "Round Signal",
+            "Scroll Signal",
+            "Stack Signal",
+            "ZigZag Signal"
+    };
 
     private final String[] POS_VALS = {
             "top_left", "top_center", "top_right",
@@ -139,12 +190,12 @@ public class MainActivity extends Activity {
     private int colBg, colCard, colCard2, colText, colSub, colAccent, colBorder;
 
     // ==== Kontrol UI ====
-    private Spinner spBarStyle, spBattery, spSignal, spClock, spBatteryPos, spNotif, spSpeedPos, spStatusPos, spClockStyle, spBatteryPercentPos;
-    private ToggleView swSpeed, swVpn, swBatteryPercent, swVolte, swWallpaperAccent;
-    private EditText etNetText, etVolteText;
+    private Spinner spBarStyle, spBattery, spSignal, spClock, spBatteryPos, spNotif, spSpeedPos, spStatusPos, spClockStyle, spBatteryPercentPos, spCarrierPos;
+    private ToggleView swSpeed, swVpn, swBatteryPercent, swVolte, swWallpaperAccent, swChargingBolt, swChargingAnim, swCarrier;
+    private EditText etNetText, etVolteText, etCarrierText;
 
     private SeekBar sbBarHeight, sbClockSize, sbBatteryScale, sbBatteryTextSize;
-    private SeekBar sbSpeedTextSize, sbNetTextSize, sbNetTextY, sbVolteTextSize, sbVolteTextY;
+    private SeekBar sbSpeedTextSize, sbNetTextSize, sbNetTextY, sbVolteTextSize, sbVolteTextY, sbCarrierTextSize;
     private SeekBar sbPadClockX, sbPadClockY, sbPadBatteryX, sbPadBatteryY;
     private SeekBar sbPadNotifX, sbPadNotifY, sbPadSignalX, sbPadSignalY;
 
@@ -155,11 +206,11 @@ public class MainActivity extends Activity {
     private LinearLayout gridContainer;
     private final String[] CATEGORY_NAMES = {
             "Umum", "Jam", "Baterai", "Notifikasi",
-            "Sinyal", "Teks 4G", "VoLTE", "Kecepatan"
+            "Sinyal", "Teks 4G", "VoLTE", "Net Speed", "Carrier"
     };
-    private LinearLayout[] gridCards = new LinearLayout[8];
-    private TextView[] gridCardTitles = new TextView[8];
-    private LinearLayout[] panelViews = new LinearLayout[8];
+    private LinearLayout[] gridCards = new LinearLayout[9];
+    private TextView[] gridCardTitles = new TextView[9];
+    private LinearLayout[] panelViews = new LinearLayout[9];
     private int currentCategory = 0;
     private boolean isInDetailView = false;
     private boolean isLoading = false;
@@ -463,7 +514,7 @@ public class MainActivity extends Activity {
         gridContainer = new LinearLayout(this);
         gridContainer.setOrientation(LinearLayout.VERTICAL);
 
-        for (int rowIdx = 0; rowIdx < 4; rowIdx++) {
+        for (int rowIdx = 0; rowIdx < 5; rowIdx++) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
@@ -472,6 +523,7 @@ public class MainActivity extends Activity {
 
             for (int colIdx = 0; colIdx < 2; colIdx++) {
                 final int catIdx = rowIdx * 2 + colIdx;
+                if (catIdx >= CATEGORY_NAMES.length) continue;
                 LinearLayout card = new LinearLayout(this);
                 card.setGravity(Gravity.CENTER_VERTICAL);
                 card.setPadding(dp(14), dp(16), dp(14), dp(16));
@@ -526,6 +578,8 @@ public class MainActivity extends Activity {
         spBattery = addSpinnerRow(cardBat, "Gaya Baterai", BATTERY_NAMES, BATTERY_VALS, batteryStyle);
         sbBatteryScale = addSliderRow(cardBat, "Skala Ikon Baterai", 50, 160, batteryScale, "%");
         swBatteryPercent = addToggleRow(cardBat, "Tampilkan Persentase Baterai", showBatteryPercent);
+        swChargingBolt = addToggleRow(cardBat, "Tampilkan Ikon Petir saat Charging", showChargingBolt);
+        swChargingAnim = addToggleRow(cardBat, "Animasi Charging Baterai", showChargingAnim);
         spBatteryPercentPos = addSpinnerRow(cardBat, "Posisi Persentase Baterai", BAT_PERCENT_POS_NAMES, BAT_PERCENT_POS_VALS, batteryPercentPos);
         sbBatteryTextSize = addSliderRow(cardBat, "Ukuran Teks Persentase", 8, 28, batteryTextSize, "sp");
         spBatteryPos = addSpinnerRow(cardBat, "Posisi Grup Baterai", POS_NAMES, POS_VALS, batteryPos);
@@ -575,11 +629,21 @@ public class MainActivity extends Activity {
         // 7: KECEPATAN
         LinearLayout p7 = new LinearLayout(this);
         p7.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout cardSpeed = makeCard("Kecepatan Internet");
+        LinearLayout cardSpeed = makeCard("Net Speed");
         swSpeed = addToggleRow(cardSpeed, "Tampilkan Kecepatan Internet (KB/s)", showSpeed);
         sbSpeedTextSize = addSliderRow(cardSpeed, "Ukuran Teks Kecepatan", 8, 24, speedTextSize, "sp");
         spSpeedPos = addSpinnerRow(cardSpeed, "Posisi Kecepatan Internet", SPEED_POS_NAMES, SPEED_POS_VALS, speedPos);
         p7.addView(cardSpeed);
+
+        // 8: CARRIER
+        LinearLayout p8 = new LinearLayout(this);
+        p8.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout cardCarrier = makeCard("Pengaturan Carrier Label");
+        swCarrier = addToggleRow(cardCarrier, "Tampilkan Nama Operator (Carrier)", showCarrier);
+        etCarrierText = addEditRow(cardCarrier, "Teks Operator (Carrier)", carrierText);
+        sbCarrierTextSize = addSliderRow(cardCarrier, "Ukuran Teks Operator", 6, 18, carrierTextSize, "sp");
+        spCarrierPos = addSpinnerRow(cardCarrier, "Posisi Carrier", POS_NAMES, POS_VALS, carrierPos);
+        p8.addView(cardCarrier);
 
         panelViews[0] = p0;
         panelViews[1] = p1;
@@ -589,8 +653,9 @@ public class MainActivity extends Activity {
         panelViews[5] = p5;
         panelViews[6] = p6;
         panelViews[7] = p7;
+        panelViews[8] = p8;
 
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 9; i++) {
             panelViews[i].setVisibility(View.GONE);
             content.addView(panelViews[i]);
         }
@@ -644,6 +709,25 @@ public class MainActivity extends Activity {
         mainRoot.addView(bottomBar);
 
         setContentView(mainRoot);
+        try {
+            Window w = getWindow();
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController ctrl = w.getInsetsController();
+                if (ctrl != null) {
+                    boolean light = !isDark;
+                    ctrl.setSystemBarsAppearance(
+                            light ? android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0,
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    );
+                }
+            } else {
+                View decor = w.getDecorView();
+                int flags = decor.getSystemUiVisibility();
+                if (!isDark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                decor.setSystemUiVisibility(flags);
+            }
+        } catch (Throwable ignored) {}
 
         wireListeners();
         if (isInDetailView) {
@@ -658,7 +742,7 @@ public class MainActivity extends Activity {
     private void showCategoryList() {
         isInDetailView = false;
         if (gridContainer != null) gridContainer.setVisibility(View.VISIBLE);
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 9; i++) {
             if (panelViews[i] != null) panelViews[i].setVisibility(View.GONE);
             if (gridCards[i] != null) {
                 gridCards[i].setBackground(roundBg(colCard, colBorder, 14, 1));
@@ -680,7 +764,7 @@ public class MainActivity extends Activity {
     private void applyDetailState(int idx) {
         currentCategory = idx;
         if (gridContainer != null) gridContainer.setVisibility(View.GONE);
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 9; i++) {
             if (panelViews[i] != null) {
                 panelViews[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
             }
@@ -756,6 +840,12 @@ public class MainActivity extends Activity {
             }
             @Override public void onNothingSelected(AdapterView<?> p) {}
         });
+        spCarrierPos.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                carrierPos = POS_VALS[pos];
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
         spClockStyle.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                 clockStyle = CLOCK_STYLE_VALS[pos];
@@ -764,6 +854,9 @@ public class MainActivity extends Activity {
         });
 
         swBatteryPercent.setOnChange(v -> showBatteryPercent = v);
+        if (swCarrier != null) swCarrier.setOnChange(v -> showCarrier = v);
+        if (swChargingBolt != null) swChargingBolt.setOnChange(v -> showChargingBolt = v);
+        if (swChargingAnim != null) swChargingAnim.setOnChange(v -> showChargingAnim = v);
         swVolte.setOnChange(v -> showVolte = v);
         swSpeed.setOnChange(v -> showSpeed = v);
         swVpn.setOnChange(v -> showVpn = v);
@@ -779,6 +872,13 @@ public class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
                 netText = s.toString().trim();
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        etCarrierText.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                carrierText = s.toString().trim();
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -1004,6 +1104,7 @@ public class MainActivity extends Activity {
         notifPos = POS_VALS[spNotif.getSelectedItemPosition()];
         speedPos = SPEED_POS_VALS[spSpeedPos.getSelectedItemPosition()];
         statusPos = POS_VALS[spStatusPos.getSelectedItemPosition()];
+        if (spCarrierPos != null) carrierPos = POS_VALS[spCarrierPos.getSelectedItemPosition()];
         clockStyle = CLOCK_STYLE_VALS[spClockStyle.getSelectedItemPosition()];
 
         clockSize = val(sbClockSize);
@@ -1011,6 +1112,10 @@ public class MainActivity extends Activity {
         batteryTextSize = val(sbBatteryTextSize);
         speedTextSize = val(sbSpeedTextSize);
         netText = etNetText.getText().toString().trim();
+        carrierText = etCarrierText != null ? etCarrierText.getText().toString().trim() : carrierText;
+        carrierTextSize = sbCarrierTextSize != null ? val(sbCarrierTextSize) : carrierTextSize;
+        carrierText = etCarrierText != null ? etCarrierText.getText().toString().trim() : carrierText;
+        carrierTextSize = sbCarrierTextSize != null ? val(sbCarrierTextSize) : carrierTextSize;
         netTextSize = val(sbNetTextSize);
         netTextY = val(sbNetTextY);
         volteText = etVolteText.getText().toString().trim();
@@ -1029,6 +1134,9 @@ public class MainActivity extends Activity {
         showSpeed = swSpeed.isChecked;
         showVpn = swVpn.isChecked;
         showBatteryPercent = swBatteryPercent.isChecked;
+        if (swCarrier != null) showCarrier = swCarrier.isChecked;
+        if (swChargingBolt != null) showChargingBolt = swChargingBolt.isChecked;
+        if (swChargingAnim != null) showChargingAnim = swChargingAnim.isChecked;
         showVolte = swVolte.isChecked;
         if (swWallpaperAccent != null) useWallpaperAccent = swWallpaperAccent.isChecked;
     }
@@ -1082,6 +1190,9 @@ public class MainActivity extends Activity {
                 showSpeed = b.getBoolean("show_speed", true);
                 showVpn = b.getBoolean("show_vpn", true);
                 showBatteryPercent = b.getBoolean("show_battery_percent", true);
+                showCarrier = b.getBoolean("show_carrier", true);
+                showChargingBolt = b.getBoolean("show_charging_bolt", true);
+                showChargingAnim = b.getBoolean("show_charging_anim", true);
                 showVolte = b.getBoolean("show_volte", true);
 
                 clockStyle = b.getString("clock_style", "default");
@@ -1090,6 +1201,9 @@ public class MainActivity extends Activity {
                 batteryTextSize = b.getInt("battery_text_size", 12);
                 speedTextSize = b.getInt("speed_text_size", 12);
                 netText = b.getString("net_text", "5G+");
+                carrierText = b.getString("carrier_text", "");
+                carrierPos = b.getString("carrier_pos", "bottom_right");
+                carrierTextSize = b.getInt("carrier_text_size", 11);
                 netTextSize = b.getInt("net_text_size", 13);
                 netTextY = b.getInt("net_text_y", 2);
                 volteText = b.getString("volte_text", "voLTE");
@@ -1123,6 +1237,9 @@ public class MainActivity extends Activity {
         b.putBoolean("show_speed", showSpeed);
         b.putBoolean("show_vpn", showVpn);
         b.putBoolean("show_battery_percent", showBatteryPercent);
+        b.putBoolean("show_carrier", showCarrier);
+        b.putBoolean("show_charging_bolt", showChargingBolt);
+        b.putBoolean("show_charging_anim", showChargingAnim);
         b.putBoolean("show_volte", showVolte);
 
         b.putString("clock_style", clockStyle);
@@ -1131,6 +1248,9 @@ public class MainActivity extends Activity {
         b.putInt("battery_text_size", batteryTextSize);
         b.putInt("speed_text_size", speedTextSize);
         b.putString("net_text", netText);
+        b.putString("carrier_text", carrierText);
+        b.putString("carrier_pos", carrierPos);
+        b.putInt("carrier_text_size", carrierTextSize);
         b.putInt("net_text_size", netTextSize);
         b.putInt("net_text_y", netTextY);
         b.putString("volte_text", volteText);

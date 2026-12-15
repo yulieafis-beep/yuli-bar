@@ -50,6 +50,9 @@ public final class YuliBarModule extends XposedModule {
     private static boolean cfgShowBatteryPercent = true;
     private static String cfgBatteryPercentPos = "right";
     private static boolean cfgShowVolte = true;
+    private static boolean cfgShowCarrier = true;
+    private static boolean cfgShowChargingBolt = true;
+    private static boolean cfgShowChargingAnim = true;
 
     private static String cfgClockStyle = "default";
     private static int cfgClockSize = 12;
@@ -57,6 +60,9 @@ public final class YuliBarModule extends XposedModule {
     private static int cfgBatteryTextSize = 12;
     private static int cfgSpeedTextSize = 12;
     private static String cfgNetText = "5G+";
+    private static String cfgCarrierPos = "bottom_right";
+    private static String cfgCarrierText = "";
+    private static int cfgCarrierTextSize = 11;
     private static int cfgNetTextSize = 13;
     private static int cfgNetTextY = 2;
     private static String cfgVolteText = "voLTE";
@@ -158,6 +164,9 @@ public final class YuliBarModule extends XposedModule {
                 cfgShowBatteryPercent = b.getBoolean("show_battery_percent", true);
                 cfgBatteryPercentPos = b.getString("battery_percent_pos", "right");
                 cfgShowVolte = b.getBoolean("show_volte", true);
+                cfgShowCarrier = b.getBoolean("show_carrier", true);
+                cfgShowChargingBolt = b.getBoolean("show_charging_bolt", true);
+                cfgShowChargingAnim = b.getBoolean("show_charging_anim", true);
 
                 cfgClockStyle = b.getString("clock_style", "default");
                 cfgClockSize = b.getInt("clock_size", 12);
@@ -165,6 +174,12 @@ public final class YuliBarModule extends XposedModule {
                 cfgBatteryTextSize = b.getInt("battery_text_size", 12);
                 cfgSpeedTextSize = b.getInt("speed_text_size", 12);
                 cfgNetText = b.getString("net_text", "5G+");
+                cfgCarrierText = b.getString("carrier_text", "");
+                cfgCarrierTextSize = b.getInt("carrier_text_size", 11);
+                cfgCarrierPos = b.getString("carrier_pos", "bottom_right");
+                cfgShowCarrier = b.getBoolean("show_carrier", true);
+                cfgCarrierText = b.getString("carrier_text", "");
+                cfgCarrierTextSize = b.getInt("carrier_text_size", 11);
                 cfgNetTextSize = b.getInt("net_text_size", 13);
                 cfgNetTextY = b.getInt("net_text_y", 2);
                 cfgVolteText = b.getString("volte_text", "voLTE");
@@ -237,6 +252,41 @@ public final class YuliBarModule extends XposedModule {
                     DualRightTop batteryView = new DualRightTop(ctx, cfgBatteryStyle, cfgBatteryScale);
                     SpeedView speedView = new SpeedView(ctx, cfgShowSpeed, cfgSpeedTextSize);
                     StatusGroupView statusView = new StatusGroupView(ctx, cfgSignalStyle, cfgShowVpn);
+                    final TextView[] carrierHolder = new TextView[1];
+                    if (cfgShowCarrier) {
+                        String cText = cfgCarrierText;
+                        if (cText == null || cText.isEmpty()) {
+                            try {
+                                TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
+                                if (tm != null) {
+                                    cText = tm.getNetworkOperatorName();
+                                    if (cText == null || cText.isEmpty()) {
+                                        cText = tm.getSimOperatorName();
+                                    }
+                                    if (cText == null || cText.isEmpty()) {
+                                        int subId = SubscriptionManager.getDefaultDataSubscriptionId();
+                                        if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                                            TelephonyManager tm2 = tm.createForSubscriptionId(subId);
+                                            if (tm2 != null) cText = tm2.getSimOperatorName();
+                                        }
+                                    }
+                                }
+                            } catch (Throwable ignored) {}
+                            if (cText == null || cText.isEmpty()) {
+                                try {
+                                    cText = Settings.Global.getString(ctx.getContentResolver(), "operator_name");
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+                        android.util.Log.d(TAG, "carrier text=" + cText + " show=" + cfgShowCarrier + " pos=" + cfgCarrierPos);
+                        android.util.Log.d(TAG, "carrier text=" + cText + " show=" + cfgShowCarrier + " pos=" + cfgCarrierPos);
+                        if (cText != null && !cText.isEmpty()) {
+                            carrierHolder[0] = makeText(ctx, cText, cfgCarrierTextSize, false, Color.WHITE);
+                            carrierHolder[0].setSingleLine(true);
+                            detachFromParent(carrierHolder[0]);
+                        }
+                    }
+                    android.util.Log.d(TAG, "rebuild signalStyle=" + cfgSignalStyle + " batteryStyle=" + cfgBatteryStyle);
 
                     boolean speedNextToClock = "next_to_clock".equals(cfgSpeedPos);
 
@@ -346,6 +396,15 @@ public final class YuliBarModule extends XposedModule {
                         }
 
                         addToSlot(rightSlot, batteryView, 0, 0);
+                        if (carrierHolder[0] != null) {
+                            if ("top_left".equals(cfgCarrierPos) || "bottom_left".equals(cfgCarrierPos)) {
+                                addToSlot(leftSlot, carrierHolder[0], 0, 0);
+                            } else if ("top_center".equals(cfgCarrierPos) || "bottom_center".equals(cfgCarrierPos)) {
+                                addToSlot(centerSlot, carrierHolder[0], 0, 0);
+                            } else {
+                                addToSlot(rightSlot, carrierHolder[0], 0, 0);
+                            }
+                        }
 
                         root.addView(row, new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -371,10 +430,53 @@ public final class YuliBarModule extends XposedModule {
 
                         placeInSlot(topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight,
                                 clockCombined, cfgClockPos, cfgPadClockX, cfgPadClockY);
-                        placeInSlot(topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight,
-                                batteryView, cfgBatteryPos, cfgPadBatteryX, cfgPadBatteryY);
-                        placeInSlot(topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight,
-                                origNotif, cfgNotifPos, cfgPadNotifX, cfgPadNotifY);
+                        if (!("top_right".equals(cfgCarrierPos) && carrierHolder[0] != null)) {
+                            placeInSlot(topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight,
+                                    batteryView, cfgBatteryPos, cfgPadBatteryX, cfgPadBatteryY);
+                        }
+                        if (!("bottom_left".equals(cfgCarrierPos) && carrierHolder[0] != null)) {
+                            placeInSlot(topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight,
+                                    origNotif, cfgNotifPos, cfgPadNotifX, cfgPadNotifY);
+                        }
+                        if (carrierHolder[0] != null) {
+                            detachFromParent(carrierHolder[0]);
+                            if ("top_right".equals(cfgCarrierPos)) {
+                                // di kiri ikon baterai: gabung carrierView + batteryView dalam satu LinearLayout
+                                detachFromParent(batteryView);
+                                LinearLayout rightCombo = new LinearLayout(ctx);
+                                rightCombo.setOrientation(LinearLayout.HORIZONTAL);
+                                rightCombo.setGravity(Gravity.CENTER_VERTICAL);
+                                View gap = new View(ctx);
+                                rightCombo.addView(carrierHolder[0], new LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                                rightCombo.addView(gap, new LinearLayout.LayoutParams(dp(ctx, 5), 1));
+                                rightCombo.addView(batteryView, new LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                                addToSlot(topRight, rightCombo, 0, 0);
+                            } else if ("bottom_left".equals(cfgCarrierPos)) {
+                                // di kiri ikon notif: gabung carrierView + origNotif
+                                detachFromParent(origNotif);
+                                LinearLayout leftCombo = new LinearLayout(ctx);
+                                leftCombo.setOrientation(LinearLayout.HORIZONTAL);
+                                leftCombo.setGravity(Gravity.CENTER_VERTICAL);
+                                leftCombo.addView(carrierHolder[0], new LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                                View gap = new View(ctx);
+                                leftCombo.addView(gap, new LinearLayout.LayoutParams(dp(ctx, 5), 1));
+                                if (origNotif != null) {
+                                    leftCombo.addView(origNotif, new LinearLayout.LayoutParams(
+                                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                                }
+                                addToSlot(bottomLeft, leftCombo, 0, 0);
+                            } else {
+                                placeInSlot(topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight,
+                                        carrierHolder[0], cfgCarrierPos, cfgPadSignalX, cfgPadSignalY);
+                            }
+                        }
 
                         if (!speedNextToClock && cfgShowSpeed && !"hide".equals(cfgSpeedPos)) {
                             if (samePosition(cfgSpeedPos, cfgStatusPos) && !"hide".equals(cfgStatusPos)) {
@@ -420,6 +522,7 @@ public final class YuliBarModule extends XposedModule {
                                 batteryView.setTint(c);
                                 speedView.setTint(c);
                                 statusView.setTint(c);
+                                if (carrierHolder[0] != null) carrierHolder[0].setTextColor(c);
                             } catch (Throwable ignored) {}
                             try {
                                 syncHandler.postDelayed(this, 1000);
@@ -811,6 +914,7 @@ public final class YuliBarModule extends XposedModule {
     private static class DualRightTop extends LinearLayout {
         private final TextView percent;
         private final BatteryCustomView batteryView;
+        private final ChargingBoltView boltView;
         private final BroadcastReceiver batteryReceiver;
 
         DualRightTop(Context c, String style, int scalePercent) {
@@ -821,13 +925,15 @@ public final class YuliBarModule extends XposedModule {
             setClipToPadding(false);
 
             batteryView = new BatteryCustomView(c, style);
+            boltView = new ChargingBoltView(c);
+            boltView.setVisibility(View.GONE);
             int baseW = batteryBaseWidthDp(style);
             int baseH = batteryBaseHeightDp(style);
             float scale = Math.max(0.5f, Math.min(1.6f, scalePercent / 100f));
             int bw = Math.round(dp(c, baseW) * scale);
             int bh = Math.round(dp(c, baseH) * scale);
 
-            boolean drawInside = "inside".equals(cfgBatteryPercentPos) || "stock17".equals(style);
+            boolean drawInside = "inside".equals(cfgBatteryPercentPos) && !"stock17".equals(style);
             boolean showExternal = cfgShowBatteryPercent && !drawInside;
             batteryView.setInsidePercent(drawInside, cfgBatteryTextSize);
 
@@ -836,12 +942,19 @@ public final class YuliBarModule extends XposedModule {
             lp.leftMargin = dp(c, 5);
             lp.rightMargin = dp(c, 5);
 
+            LayoutParams boltLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            boltLp.rightMargin = dp(c, 3);
+
             if (showExternal && "left".equals(cfgBatteryPercentPos)) {
+                addView(boltView, boltLp);
                 addView(percent, lp);
                 addView(batteryView, new LayoutParams(bw, bh));
             } else {
                 addView(batteryView, new LayoutParams(bw, bh));
-                if (showExternal) addView(percent, lp);
+                if (showExternal) {
+                    addView(boltView, boltLp);
+                    addView(percent, lp);
+                }
             }
 
             batteryReceiver = new BroadcastReceiver() {
@@ -853,11 +966,33 @@ public final class YuliBarModule extends XposedModule {
                         if (scale > 0) level = level * 100 / scale;
                         percent.setText(level + "%");
                         batteryView.setLevel(level);
+                        int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                        int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+                        boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                                || status == BatteryManager.BATTERY_STATUS_FULL
+                                || plugged != 0;
+                        batteryView.setCharging(charging, cfgShowChargingBolt, cfgShowChargingAnim);
+                        updatePercentColor(level, charging);
+                        boltView.setVisibility((charging && cfgShowChargingBolt) ? View.VISIBLE : View.GONE);
                     } catch (Throwable ignored) {}
                 }
             };
             try {
-                c.registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                Intent sticky = c.registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (sticky != null) {
+                    int lv = sticky.getIntExtra("level", 0);
+                    int sc = sticky.getIntExtra("scale", 100);
+                    if (sc > 0) lv = lv * 100 / sc;
+                    int st = sticky.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                    int pl = sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+                    boolean ch = st == BatteryManager.BATTERY_STATUS_CHARGING
+                            || st == BatteryManager.BATTERY_STATUS_FULL || pl != 0;
+                    batteryView.setLevel(lv);
+                    batteryView.setCharging(ch, cfgShowChargingBolt, cfgShowChargingAnim);
+                    updatePercentColor(lv, ch);
+                    boltView.setVisibility((ch && cfgShowChargingBolt) ? View.VISIBLE : View.GONE);
+                    percent.setText(lv + "%");
+                }
             } catch (Throwable ignored) {}
         }
 
@@ -867,8 +1002,28 @@ public final class YuliBarModule extends XposedModule {
 
         void setTint(int color) {
             try {
-                percent.setTextColor(color);
+                lastTint = color;
+                updatePercentColor(lastLevel, lastCharging);
                 batteryView.setTint(color);
+                boltView.setTint(color);
+            } catch (Throwable ignored) {}
+        }
+
+        private int lastTint = Color.WHITE;
+        private int lastLevel = 100;
+        private boolean lastCharging = false;
+
+        void updatePercentColor(int level, boolean charging) {
+            lastLevel = level;
+            lastCharging = charging;
+            try {
+                if (charging) {
+                    percent.setTextColor(Color.rgb(34, 197, 94));
+                } else if (level <= 20) {
+                    percent.setTextColor(Color.rgb(220, 35, 45));
+                } else {
+                    percent.setTextColor(lastTint);
+                }
             } catch (Throwable ignored) {}
         }
 
@@ -1079,13 +1234,14 @@ public final class YuliBarModule extends XposedModule {
                                 if (r instanceof Boolean) vowifi = (Boolean) r;
                             } catch (Throwable ignored) {}
 
-                            if (volte) newVolte = "VoLTE";
-                            else if (vowifi) newVolte = "VoWiFi";
-
                             if (!cfgShowVolte) {
                                 newVolte = null;
-                            } else if (cfgVolteText != null && !cfgVolteText.isEmpty() && (volte || vowifi)) {
+                            } else if (cfgVolteText != null && !cfgVolteText.isEmpty()) {
                                 newVolte = cfgVolteText;
+                            } else if (volte) {
+                                newVolte = "VoLTE";
+                            } else if (vowifi) {
+                                newVolte = "VoWiFi";
                             }
                         }
                     }
@@ -1146,7 +1302,6 @@ public final class YuliBarModule extends XposedModule {
         private void buildItems(float d, float sd) {
             try {
                 List<Item> list = new ArrayList<>();
-
                 if (btOn) list.add(new Item(0, null, 0, 13 * d, 0));
                 if (nfcOn) {
                     textPaint.setTextSize(9.5f * sd);
@@ -1167,7 +1322,7 @@ public final class YuliBarModule extends XposedModule {
                 if (airplane) {
                     list.add(new Item(3, null, 0, 18 * d, 0));
                 } else {
-                    if (volteLabel != null) {
+                    if (volteLabel != null && cfgShowVolte) {
                         textPaint.setTextSize(cfgVolteTextSize * sd);
                         float w = textPaint.measureText(volteLabel) + 3.5f * d;
                         list.add(new Item(5, volteLabel, cfgVolteTextSize, w, cfgVolteTextY));
@@ -1299,24 +1454,554 @@ public final class YuliBarModule extends XposedModule {
         }
 
         private void drawSignal(Canvas c, float x, float h, float d, int level, String style) {
+            try {
+                int lv = Math.max(1, Math.min(4, level));
+                if (style == null) style = "ios";
+                // log sekali per style agar kelihatan di logcat kalau ada masalah
+                switch (style) {
+                    case "dots": drawDots(c, x, h, d, lv); break;
+                    case "ios": drawIosCapsule(c, x, h, d, lv); break;
+                    case "aquarium": drawAquarium(c, x, h, d, lv); break;
+                    case "daun": drawDaun(c, x, h, d, lv); break;
+                    case "dec": drawDec(c, x, h, d, lv); break;
+                    case "deep": drawDeep(c, x, h, d, lv); break;
+                    case "dora": drawDora(c, x, h, d, lv); break;
+                    case "equal": drawEqual(c, x, h, d, lv); break;
+                    case "faintui": drawFaintUI(c, x, h, d, lv); break;
+                    case "forlorn": drawForlorn(c, x, h, d, lv); break;
+                    case "gradicon": drawGradicon(c, x, h, d, lv); break;
+                    case "huawei": drawHuawei(c, x, h, d, lv); break;
+                    case "inside": drawInside(c, x, h, d, lv); break;
+                    case "nothingdot": drawNothingDot(c, x, h, d, lv); break;
+                    case "odin": drawOdin(c, x, h, d, lv); break;
+                    case "pills": drawPills(c, x, h, d, lv); break;
+                    case "rel": drawRel(c, x, h, d, lv); break;
+                    case "roman": drawRoman(c, x, h, d, lv); break;
+                    case "round": drawRound(c, x, h, d, lv); break;
+                    case "scroll": drawScroll(c, x, h, d, lv); break;
+                    case "stack": drawStack(c, x, h, d, lv); break;
+                    case "zigzag": drawZigZag(c, x, h, d, lv); break;
+                    default: drawIosCapsule(c, x, h, d, lv); break;
+                }
+            } catch (Throwable t) {
+                android.util.Log.e("YULI_BAR_DUAL", "drawSignal error style=" + style, t);
+            }
+        }
+
+        private int dim() { return (tint & 0x00FFFFFF) | 0x55000000; }
+
+        private void drawBars(Canvas c, float x, float h, float d, int lv) {
             p.setStyle(Paint.Style.FILL);
             for (int i = 0; i < 4; i++) {
-                boolean active = i < Math.max(1, level);
-                p.setColor(active ? tint : (tint & 0x00FFFFFF) | 0x55000000);
-                if ("dots".equals(style)) {
-                    float radius = (1.8f + i * 0.45f) * d;
-                    float cx = x + (3 + i * 5.2f) * d;
-                    float cy = h - radius - 2*d;
-                    c.drawCircle(cx, cy, radius, p);
-                } else if ("ios".equals(style)) {
-                    float left = x + (2 + i * 5.2f) * d;
-                    float barH = (5 + i * 3.2f) * d;
-                    c.drawRoundRect(left, h - barH - 1*d, left + 3.2f*d, h - 1*d, 1.5f*d, 1.5f*d, p);
-                } else {
-                    float left = x + (1 + i * 5.2f) * d;
-                    float barH = (4 + i * 3.5f) * d;
-                    c.drawRoundRect(left, h - barH - 1*d, left + 3.2f*d, h - 1*d, 0.8f*d, 0.8f*d, p);
-                }
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (1 + i * 5.0f) * d;
+                float barH = (4 + i * 3.2f) * d;
+                c.drawRoundRect(left, h - barH - 1*d, left + 3.0f*d, h - 1*d, 0.8f*d, 0.8f*d, p);
+            }
+        }
+
+        private void drawDots(Canvas c, float x, float h, float d, int lv) {
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float r = (1.8f + i * 0.45f) * d;
+                float cx = x + (3 + i * 5.0f) * d;
+                float cy = h - r - 2*d;
+                c.drawCircle(cx, cy, r, p);
+            }
+        }
+
+        private void drawIosCapsule(Canvas c, float x, float h, float d, int lv) {
+            // 4 kapsul vertikal bertingkat, ujung sangat membulat (iOS style)
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (2 + i * 4.8f) * d;
+                float barH = (5 + i * 2.9f) * d;
+                float r = 1.9f * d;
+                c.drawRoundRect(left, h - barH - 1*d, left + 3.6f*d, h - 1*d, r, r, p);
+            }
+        }
+
+        private void drawAquarium(Canvas c, float x, float h, float d, int lv) {
+            // kotak outline dengan gelombang air di dalam
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            RectF box = new RectF(x + 1.5f*d, 2*d, x + 19*d, h - 2*d);
+            c.drawRoundRect(box, 3.5f*d, 3.5f*d, p);
+            // air
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(tint);
+            float waterTop = h * (0.30f + (1f - lv / 4f) * 0.35f);
+            Path water = new Path();
+            water.moveTo(x + 4*d, h - 4*d);
+            water.lineTo(x + 4*d, waterTop);
+            water.quadTo(x + 8*d, waterTop - 2*d, x + 11*d, waterTop);
+            water.quadTo(x + 15*d, waterTop + 2*d, x + 17*d, waterTop);
+            water.lineTo(x + 17*d, h - 4*d);
+            water.close();
+            c.drawPath(water, p);
+        }
+
+        private void drawAurora(Canvas c, float x, float h, float d, int lv) {
+            // bar bertingkat dengan ujung atas membulat besar
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.0f*d);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float cx = x + (4 + i * 4.4f) * d;
+                float top = h - (4 + i * 3.0f) * d;
+                c.drawLine(cx, h - 2*d, cx, top, p);
+            }
+        }
+
+        private void drawDaun(Canvas c, float x, float h, float d, int lv) {
+            // daun: garis utama melengkung + area daun di kanan
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(tint);
+            Path leaf = new Path();
+            leaf.moveTo(x + 2*d, h - 2*d);
+            leaf.cubicTo(x + 8*d, h - 16*d, x + 18*d, h - 14*d, x + 18*d, 3*d);
+            leaf.cubicTo(x + 12*d, h * 0.45f, x + 7*d, h * 0.60f, x + 4*d, h - 2*d);
+            leaf.close();
+            c.drawPath(leaf, p);
+            p.setColor(dim());
+            Path inner = new Path();
+            inner.moveTo(x + 5*d, h - 3*d);
+            inner.quadTo(x + 11*d, h * 0.55f, x + 16*d, 4*d);
+            c.drawPath(inner, p);
+        }
+
+        private void drawDec(Canvas c, float x, float h, float d, int lv) {
+            // titik + gelombang berlapis
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(tint);
+            c.drawCircle(x + 4*d, h - 4*d, 1.6f*d, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.4f*d);
+            for (int i = 0; i < 3; i++) {
+                p.setColor(i < lv - 1 ? tint : dim());
+                Path w = new Path();
+                float y0 = h * (0.75f - i * 0.16f);
+                w.moveTo(x + 6*d, y0);
+                w.quadTo(x + 10*d, y0 - 3*d, x + 14*d, y0);
+                w.quadTo(x + 17*d, y0 + 2*d, x + 19*d, y0);
+                c.drawPath(w, p);
+            }
+        }
+
+        private void drawDeep(Canvas c, float x, float h, float d, int lv) {
+            // rounded square outline dengan garis diagonal arsir
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            RectF box = new RectF(x + 2*d, 2*d, x + 19*d, h - 2*d);
+            c.drawRoundRect(box, 4*d, 4*d, p);
+            p.setColor(dim());
+            for (int i = 0; i < 4; i++) {
+                float bx = x + (5 + i * 3.2f) * d;
+                c.drawLine(bx, h - 4*d, bx + 4*d, 4*d, p);
+            }
+        }
+
+        private void drawDora(Canvas c, float x, float h, float d, int lv) {
+            // 4 bar dengan kepala orang/bulat di atas
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float cx = x + (4 + i * 4.3f) * d;
+                float top = h - (5 + i * 2.8f) * d;
+                c.drawRoundRect(cx - 1.3f*d, top, cx + 1.3f*d, h - 1*d, 1.3f*d, 1.3f*d, p);
+                c.drawCircle(cx, top - 1.5f*d, 1.3f*d, p);
+            }
+        }
+
+        private void drawEqual(Canvas c, float x, float h, float d, int lv) {
+            // slider 3 garis vertikal dengan knob bulat
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.4f*d);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float bx = x + (4 + i * 4.3f) * d;
+                c.drawLine(bx, 3*d, bx, h - 3*d, p);
+                float knobY = 4*d + (h - 8*d) * (i / 3f);
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(bx, knobY, 1.5f*d, p);
+                p.setStyle(Paint.Style.STROKE);
+            }
+        }
+
+        private void drawFaintUI(Canvas c, float x, float h, float d, int lv) {
+            // square outline dengan checklist + bar
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.5f*d);
+            p.setColor(tint);
+            RectF box = new RectF(x + 2*d, 2*d, x + 18*d, h - 2*d);
+            c.drawRoundRect(box, 3*d, 3*d, p);
+            p.setColor(tint);
+            Path check = new Path();
+            check.moveTo(x + 5*d, h * 0.45f);
+            check.lineTo(x + 7.5f*d, h * 0.55f);
+            check.lineTo(x + 11*d, h * 0.30f);
+            c.drawPath(check, p);
+            p.setColor(dim());
+            c.drawLine(x + 11*d, h * 0.40f, x + 16*d, h * 0.40f, p);
+            c.drawLine(x + 11*d, h * 0.55f, x + 16*d, h * 0.55f, p);
+        }
+
+        private void drawFan(Canvas c, float x, float h, float d, int lv) {
+            // kipas: 3-4 segmen melengkung
+            p.setStyle(Paint.Style.FILL);
+            float cx = x + 11*d;
+            float cy = h - 2*d;
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                Path blade = new Path();
+                float ang = -90 + i * 22;
+                blade.moveTo(cx, cy);
+                blade.arcTo(new RectF(cx - 9*d, cy - 9*d, cx + 9*d, cy + 9*d), ang, 18, true);
+                blade.close();
+                c.drawPath(blade, p);
+            }
+        }
+
+        private void drawForlorn(Canvas c, float x, float h, float d, int lv) {
+            // rounded triangular outline + titik
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            Path tri = new Path();
+            tri.moveTo(x + 2*d, h - 2*d);
+            tri.quadTo(x + 10*d, 2*d, x + 18*d, 5*d);
+            tri.quadTo(x + 19*d, h * 0.6f, x + 18*d, h - 2*d);
+            tri.close();
+            c.drawPath(tri, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(x + 14*d, h * 0.65f, 1.5f*d, p);
+        }
+
+        private void drawGradicon(Canvas c, float x, float h, float d, int lv) {
+            // 4 bar dengan tinggi gradasi
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (2 + i * 4.3f) * d;
+                float barH = (2 + i * 3.2f) * d;
+                c.drawRect(left, h - barH - 2*d, left + 3*d, h - 2*d, p);
+            }
+        }
+
+        private void drawHuawei(Canvas c, float x, float h, float d, int lv) {
+            // kelopak bunga bertingkat (huawei flower)
+            p.setStyle(Paint.Style.FILL);
+            float cx = x + 10*d;
+            float cy = h - 2*d;
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                Path petal = new Path();
+                float r = (3 + i * 2.0f) * d;
+                petal.moveTo(cx, cy);
+                petal.quadTo(cx - r * 0.8f, cy - r, cx, cy - r * 1.4f);
+                petal.quadTo(cx + r * 0.8f, cy - r, cx, cy);
+                petal.close();
+                c.drawPath(petal, p);
+            }
+        }
+
+        private void drawInside(Canvas c, float x, float h, float d, int lv) {
+            // segitiga outline dengan bar di dalam
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            Path t = new Path();
+            t.moveTo(x + 2*d, h - 2*d);
+            t.lineTo(x + 18*d, h - 2*d);
+            t.lineTo(x + 18*d, 3*d);
+            t.close();
+            c.drawPath(t, p);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < lv; i++) {
+                p.setColor(tint);
+                float bx = x + (5 + i * 3.0f) * d;
+                c.drawRect(bx, h - 5*d, bx + 2.0f*d, h - 2*d, p);
+            }
+        }
+
+        private void drawMini(Canvas c, float x, float h, float d, int lv) {
+            // triangle outline + 1 titik
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            Path t = new Path();
+            t.moveTo(x + 2*d, h - 2*d);
+            t.lineTo(x + 18*d, h - 2*d);
+            t.lineTo(x + 18*d, 3*d);
+            t.close();
+            c.drawPath(t, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(x + 15*d, h * 0.5f, 1.2f*d * (0.5f + 0.125f * lv), p);
+        }
+
+        private void drawNothingDot(Canvas c, float x, float h, float d, int lv) {
+            // grid titik naik diagonal
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 8; i++) {
+                int col = i % 4;
+                int row = i / 4;
+                boolean on = i < lv * 2;
+                p.setColor(on ? tint : dim());
+                float cx = x + (3 + col * 4.0f) * d;
+                float cy = h - (3 + row * 4.0f) * d;
+                c.drawCircle(cx, cy, 1.3f*d, p);
+            }
+        }
+
+        private void drawOdin(Canvas c, float x, float h, float d, int lv) {
+            // garis diagonal + garis bawah, seperti 'L' dengan bar
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            Path pth = new Path();
+            pth.moveTo(x + 2*d, h - 2*d);
+            pth.lineTo(x + 18*d, h - 2*d);
+            pth.moveTo(x + 6*d, h - 4*d);
+            pth.lineTo(x + 16*d, 3*d);
+            c.drawPath(pth, p);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < lv; i++) {
+                p.setColor(tint);
+                c.drawCircle(x + (8 + i * 2.2f) * d, h - 4*d, 1.2f*d, p);
+            }
+        }
+
+        private void drawPills(Canvas c, float x, float h, float d, int lv) {
+            // triangle outline dengan pills di dalam
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.5f*d);
+            p.setColor(tint);
+            Path tri = new Path();
+            tri.moveTo(x + 2*d, h - 2*d);
+            tri.lineTo(x + 18*d, h - 2*d);
+            tri.lineTo(x + 18*d, 3*d);
+            tri.close();
+            c.drawPath(tri, p);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < lv; i++) {
+                p.setColor(tint);
+                float bx = x + (6 + i * 3.0f) * d;
+                c.drawRoundRect(bx, h - 5*d, bx + 2.0f*d, h - 3*d, 1*d, 1*d, p);
+            }
+        }
+
+        private void drawPlumpy(Canvas c, float x, float h, float d, int lv) {
+            // bar gemuk dengan ujung membulat besar
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (1 + i * 4.6f) * d;
+                float barH = (4 + i * 3.0f) * d;
+                c.drawRoundRect(left, h - barH - 1*d, left + 3.4f*d, h - 1*d, 1.7f*d, 1.7f*d, p);
+            }
+        }
+
+        private void drawRel(Canvas c, float x, float h, float d, int lv) {
+            // kurva melengkung seperti bendera
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            Path arc = new Path();
+            arc.moveTo(x + 2*d, h - 3*d);
+            arc.quadTo(x + 10*d, h * 0.5f, x + 18*d, 3*d);
+            c.drawPath(arc, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(x + 18*d, 3*d, 1.5f*d, p);
+        }
+
+        private void drawRoman(Canvas c, float x, float h, float d, int lv) {
+            // satu garis vertikal (I)
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.4f*d);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(tint);
+            float cx = x + 10*d;
+            c.drawLine(cx, 3*d, cx, h - 3*d, p);
+        }
+
+        private void drawRound(Canvas c, float x, float h, float d, int lv) {
+            // lingkaran outline + bar bertingkat
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.5f*d);
+            p.setColor(tint);
+            c.drawCircle(x + 4*d, h - 4*d, 2.2f*d, p);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (8 + i * 3.4f) * d;
+                float barH = (3 + i * 3.0f) * d;
+                c.drawRoundRect(left, h - barH - 2*d, left + 2.6f*d, h - 2*d, 1.3f*d, 1.3f*d, p);
+            }
+        }
+
+        private void drawScroll(Canvas c, float x, float h, float d, int lv) {
+            // garis L dengan ujung melingkar + titik
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            Path pth = new Path();
+            pth.moveTo(x + 2*d, h - 2*d);
+            pth.lineTo(x + 18*d, h - 2*d);
+            pth.lineTo(x + 18*d, 7*d);
+            pth.quadTo(x + 10*d, 7*d, x + 10*d, 3*d);
+            c.drawPath(pth, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(x + 6*d, h * 0.55f, 1.3f*d * (0.5f + 0.125f * lv), p);
+        }
+
+        private void drawSea(Canvas c, float x, float h, float d, int lv) {
+            // bar bertingkat dengan warna gradasi
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (2 + i * 4.3f) * d;
+                float barH = (3 + i * 3.0f) * d;
+                c.drawRoundRect(left, h - barH - 1*d, left + 3*d, h - 1*d, 0.6f*d, 0.6f*d, p);
+            }
+        }
+
+        private void drawSneaky(Canvas c, float x, float h, float d, int lv) {
+            // bentuk trapesium membulat dengan highlight
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < lv; i++) {
+                p.setColor(tint);
+                float bx = x + (3 + i * 4.2f) * d;
+                c.drawRoundRect(bx, h * 0.4f + i * 1.4f*d, bx + 3*d, h * 0.7f + i * 1.4f*d, 1.5f*d, 1.5f*d, p);
+            }
+            p.setColor(dim());
+            c.drawRoundRect(x + 3*d, h - 5*d, x + 18*d, h - 2*d, 1*d, 1*d, p);
+        }
+
+        private void drawStack(Canvas c, float x, float h, float d, int lv) {
+            // susunan balok bata + gelembung
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 8; i++) {
+                int col = i % 4, row = i / 4;
+                boolean on = i < lv * 2;
+                p.setColor(on ? tint : dim());
+                float bx = x + (2 + col * 4.2f) * d;
+                float by = h - (4 + row * 4.0f) * d;
+                c.drawRect(bx, by, bx + 3*d, by + 2*d, p);
+            }
+            p.setColor(tint);
+            for (int i = 0; i < lv; i++) {
+                c.drawCircle(x + (5 + i * 3.5f)*d, 4*d, 1.2f*d, p);
+            }
+        }
+
+        private void drawStroke(Canvas c, float x, float h, float d, int lv) {
+            // segitiga outline bulat
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.7f*d);
+            p.setColor(tint);
+            Path t = new Path();
+            t.moveTo(x + 2*d, h - 2*d);
+            t.lineTo(x + 18*d, h - 2*d);
+            t.lineTo(x + 18*d, 3*d);
+            t.close();
+            c.drawPath(t, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(x + 12*d, h * 0.55f, 1.3f*d * (0.5f + 0.125f * lv), p);
+        }
+
+        private void drawWannui(Canvas c, float x, float h, float d, int lv) {
+            // bar naik dengan ujung bulat
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (2 + i * 4.3f) * d;
+                float barH = (2 + i * 3.4f) * d;
+                c.drawRoundRect(left, h - barH - 2*d, left + 2.8f*d, h - 2*d, 1.4f*d, 1.4f*d, p);
+            }
+        }
+
+        private void drawWavy(Canvas c, float x, float h, float d, int lv) {
+            // bentuk segitiga melengkung dengan highlight
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f*d);
+            p.setColor(tint);
+            Path w = new Path();
+            w.moveTo(x + 2*d, h - 2*d);
+            w.quadTo(x + 10*d, 4*d, x + 18*d, 3*d);
+            w.lineTo(x + 18*d, h - 2*d);
+            w.close();
+            c.drawPath(w, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(x + 13*d, h * 0.6f, 1.3f*d * (0.5f + 0.125f * lv), p);
+        }
+
+        private void drawWindows(Canvas c, float x, float h, float d, int lv) {
+            // 4 panel jendela melengkung (Windows logo)
+            p.setStyle(Paint.Style.FILL);
+            float cx = x + 10*d;
+            float cy = h * 0.55f;
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                Path win = new Path();
+                float qx = cx + (i % 2 == 0 ? -3.5f : 0.5f) * d;
+                float qy = cy + (i < 2 ? -4.5f : -0.5f) * d;
+                win.moveTo(qx, qy);
+                win.quadTo(qx + 2.5f*d, qy - 1.5f*d, qx + 4.5f*d, qy + 0.5f*d);
+                win.lineTo(qx + 4.5f*d, qy + 4.5f*d);
+                win.quadTo(qx + 2.5f*d, qy + 3.0f*d, qx, qy + 4.0f*d);
+                win.close();
+                c.drawPath(win, p);
+            }
+        }
+
+        private void drawWing(Canvas c, float x, float h, float d, int lv) {
+            // sayap: 3 bulu melengkung
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 3; i++) {
+                p.setColor(i < lv - 1 ? tint : dim());
+                Path feather = new Path();
+                feather.moveTo(x + 3*d, h - 3*d);
+                feather.quadTo(x + (8 + i*3)*d, h * 0.4f, x + (15 + i*1.5f)*d, 3*d + i*2*d);
+                feather.quadTo(x + 10*d, h * 0.5f, x + 3*d, h - 3*d);
+                feather.close();
+                c.drawPath(feather, p);
+            }
+        }
+
+        private void drawXperia(Canvas c, float x, float h, float d, int lv) {
+            // 4 bar pendek naik (ala Xperia)
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 4; i++) {
+                p.setColor(i < lv ? tint : dim());
+                float left = x + (2 + i * 4.2f) * d;
+                float barH = (3 + i * 3.0f) * d;
+                c.drawRect(left, h - barH - 1*d, left + 2.8f*d, h - 1*d, p);
+            }
+        }
+
+        private void drawZigZag(Canvas c, float x, float h, float d, int lv) {
+            // garis zigzag naik (N-shape)
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.0f*d);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(tint);
+            Path z = new Path();
+            z.moveTo(x + 2*d, h - 2*d);
+            z.lineTo(x + 6*d, h * 0.45f);
+            z.lineTo(x + 10*d, h * 0.75f);
+            z.lineTo(x + 15*d, 3*d);
+            c.drawPath(z, p);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < lv; i++) {
+                p.setColor(tint);
+                c.drawCircle(x + (5 + i * 3.2f)*d, h - 4*d, 1.3f*d, p);
             }
         }
 
@@ -1395,6 +2080,44 @@ public final class YuliBarModule extends XposedModule {
         }
     }
 
+
+    private static class ChargingBoltView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int boltColor = Color.rgb(255, 214, 10);
+
+        ChargingBoltView(Context c) { super(c); }
+
+        void setTint(int c) { invalidate(); }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            float d = getResources().getDisplayMetrics().density;
+            setMeasuredDimension((int)(9 * d), (int)(13 * d));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            try {
+                float d = getResources().getDisplayMetrics().density;
+                float w = getWidth(), h = getHeight();
+                Path bolt = new Path();
+                float cx = w / 2f;
+                float cy = h / 2f;
+                float s = Math.min(w, h) * 0.55f;
+                bolt.moveTo(cx + s * 0.15f, cy - s);
+                bolt.lineTo(cx - s * 0.45f, cy + s * 0.10f);
+                bolt.lineTo(cx - s * 0.02f, cy + s * 0.10f);
+                bolt.lineTo(cx - s * 0.18f, cy + s);
+                bolt.lineTo(cx + s * 0.50f, cy - s * 0.15f);
+                bolt.lineTo(cx + s * 0.05f, cy - s * 0.15f);
+                bolt.close();
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(boltColor);
+                canvas.drawPath(bolt, p);
+            } catch (Throwable ignored) {}
+        }
+    }
+
     private static class BatteryCustomView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1403,6 +2126,19 @@ public final class YuliBarModule extends XposedModule {
         private int tint = Color.WHITE;
         private boolean drawInsidePercent = false;
         private int insideTextSizeSp = 9;
+        private boolean charging = false;
+        private boolean animCharging = true;
+        private float fillAnim = 0f;
+        private final Handler animHandler = new Handler(Looper.getMainLooper());
+        private final Runnable animRunnable = new Runnable() {
+            @Override
+            public void run() {
+                fillAnim += 0.018f;
+                if (fillAnim > 1f) fillAnim = 0f;
+                invalidate();
+                if (charging && animCharging) animHandler.postDelayed(this, 30);
+            }
+        };
 
         BatteryCustomView(Context c, String style) {
             super(c);
@@ -1412,6 +2148,20 @@ public final class YuliBarModule extends XposedModule {
         }
 
         void setLevel(int lv) { level = lv; invalidate(); }
+        void setCharging(boolean ch, boolean bolt, boolean anim) {
+            boolean was = charging;
+            charging = ch;
+            animCharging = anim;
+            if (charging && animCharging && !was) {
+                fillAnim = 0f;
+                animHandler.removeCallbacks(animRunnable);
+                animHandler.post(animRunnable);
+            } else if (!charging) {
+                animHandler.removeCallbacks(animRunnable);
+                fillAnim = 0f;
+            }
+            invalidate();
+        }
         void setTint(int c) { tint = c; invalidate(); }
         void setInsidePercent(boolean draw, int textSizeSp) {
             this.drawInsidePercent = draw;
@@ -1424,8 +2174,13 @@ public final class YuliBarModule extends XposedModule {
             try {
                 float d = getResources().getDisplayMetrics().density;
                 float w = getWidth(), h = getHeight();
-                int fillColor = level <= 20 ? Color.rgb(220, 35, 45) : tint;
-                float frac = Math.max(0f, Math.min(1f, level / 100f));
+                int fillColor = charging ? Color.rgb(34, 197, 94) : (level <= 20 ? Color.rgb(220, 35, 45) : tint);
+                float baseFrac = Math.max(0f, Math.min(1f, level / 100f));
+                float frac = baseFrac;
+                if (charging && animCharging) {
+                    frac = baseFrac + (1f - baseFrac) * fillAnim;
+                    frac = Math.max(0f, Math.min(1f, frac));
+                }
 
                 if ("circle".equals(style)) {
                     p.setStyle(Paint.Style.STROKE);
@@ -1463,45 +2218,73 @@ public final class YuliBarModule extends XposedModule {
                     canvas.drawRoundRect(4*d, 5*d, 4*d + fillW, h - 5*d, 2f*d, 2f*d, p);
 
                 } else if ("ios16".equals(style)) {
+                    // iOS 16: horizontal memanjang, kapsul tipis, nub kecil di kanan
+                    float capR = (h - 5.6f*d) / 2f;
+                    float left = 1.0f*d;
+                    float right = w - 5.0f*d;
                     p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(1.9f * d);
+                    p.setStrokeWidth(1.7f * d);
                     p.setColor(tint);
-                    canvas.drawRoundRect(1*d, 2.5f*d, w - 5*d, h - 2.5f*d, 4.5f*d, 4.5f*d, p);
+                    canvas.drawRoundRect(left, 2.8f*d, right, h - 2.8f*d, capR, capR, p);
+                    // nub kanan proporsional kecil
                     p.setStyle(Paint.Style.FILL);
-                    canvas.drawRoundRect(w - 4*d, 6.2f*d, w - 1*d, h - 6.2f*d, 1*d, 1*d, p);
-                    float innerLeft = 3.4f * d;
-                    float innerRight = (w - 5*d) - 3.4f * d;
-                    float fillW = (innerRight - innerLeft) * frac;
-                    p.setColor(fillColor);
-                    if (fillW > 1.2f * d) {
-                        canvas.drawRoundRect(innerLeft, 4.6f*d, innerLeft + fillW, h - 4.6f*d, 2.8f*d, 2.8f*d, p);
+                    float nubTop = h * 0.38f;
+                    float nubBottom = h * 0.62f;
+                    canvas.drawRoundRect(right, nubTop, w - 0.8f*d, nubBottom, 1.2f*d, 1.2f*d, p);
+                    // isi baterai
+                    float innerLeft = left + 2.6f*d;
+                    float innerRight = right - 2.6f*d;
+                    float fillW = Math.max(0f, innerRight - innerLeft) * frac;
+                    if (fillW > 1.2f*d) {
+                        canvas.drawRoundRect(innerLeft, 4.8f*d, innerLeft + fillW, h - 4.8f*d,
+                                Math.max(1f, capR - 1.6f*d), Math.max(1f, capR - 1.6f*d), p);
                     }
 
                 } else if ("origami".equals(style)) {
-                    float r = (h - 4*d) / 2f;
+                    float capR = (h - 4.4f*d) / 2f;
+                    // bentuk kapsul dengan takik/fold di bagian atas
+                    Path out = new Path();
+                    out.moveTo(w * 0.20f, 2.4f*d);
+                    out.quadTo(w * 0.32f, 1.6f*d, w * 0.42f, 3.0f*d);
+                    out.quadTo(w * 0.50f, 1.8f*d, w * 0.60f, 3.0f*d);
+                    out.quadTo(w * 0.72f, 1.6f*d, w * 0.82f, 2.4f*d);
+                    out.quadTo(w - 1.5f*d, 2.4f*d, w - 1.5f*d, h * 0.5f);
+                    out.quadTo(w - 1.5f*d, h - 2.2f*d, w * 0.80f, h - 2.2f*d);
+                    out.lineTo(w * 0.20f, h - 2.2f*d);
+                    out.quadTo(1.5f*d, h - 2.2f*d, 1.5f*d, h * 0.5f);
+                    out.quadTo(1.5f*d, 2.4f*d, w * 0.20f, 2.4f*d);
+                    out.close();
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(1.9f * d);
                     p.setColor(tint);
-                    canvas.drawRoundRect(2*d, 2*d, w - 2*d, h - 2*d, r, r, p);
+                    canvas.drawPath(out, p);
+                    // isi fold
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(fillColor);
                     float inL = 4.2f*d, inR = w - 4.2f*d;
-                    float fw = (inR - inL) * frac;
+                    float fw = Math.max(0f, (inR - inL)) * frac;
                     if (fw > 1.5f*d) {
-                        canvas.drawRoundRect(inL, 4.2f*d, inL + fw, h - 4.2f*d, r, r, p);
+                        canvas.save();
+                        canvas.clipPath(out);
+                        canvas.drawRoundRect(inL, 4.6f*d, inL + fw, h - 4.4f*d, capR, capR, p);
+                        canvas.restore();
                     }
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(1.5f * d);
-                    p.setColor(tint);
-                    canvas.drawLine(w*0.22f, 2*d, w*0.34f, 5.5f*d, p);
 
                 } else if ("smiley".equals(style)) {
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(1.8f * d);
-                    p.setColor(tint);
+                    p.setColor(charging ? fillColor : tint);
                     canvas.drawRoundRect(1*d, 3*d, w - 5*d, h - 3*d, 3.5f*d, 3.5f*d, p);
                     p.setStyle(Paint.Style.FILL);
                     canvas.drawRoundRect(w - 4*d, 6.5f*d, w - 1*d, h - 6.5f*d, 1*d, 1*d, p);
+                    // isi baterai
+                    float smileyFill = Math.max(0f, (w - 6*d) * frac);
+                    if (smileyFill > 1.5f * d) {
+                        p.setColor(fillColor);
+                        canvas.drawRoundRect(2.5f*d, 4.5f*d, 2.5f*d + smileyFill, h - 4.5f*d,
+                                2.5f*d, 2.5f*d, p);
+                    }
+                    p.setColor(charging ? fillColor : tint);
                     float eyeY = h * 0.42f;
                     canvas.drawCircle(w * 0.32f, eyeY, 1.4f*d, p);
                     canvas.drawCircle(w * 0.58f, eyeY, 1.4f*d, p);
@@ -1512,9 +2295,10 @@ public final class YuliBarModule extends XposedModule {
                     canvas.drawArc(smileRect, 20, 140, false, p);
 
                 } else if ("inverter".equals(style)) {
+                    int outlineColor = charging ? fillColor : tint;
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(1.8f * d);
-                    p.setColor(tint);
+                    p.setColor(outlineColor);
                     canvas.drawRoundRect(1*d, 4*d, w - 1*d, h - 1*d, 3*d, 3*d, p);
                     canvas.drawRoundRect(4.5f*d, 1.8f*d, 8*d, 4*d, 1*d, 1*d, p);
                     canvas.drawRoundRect(w - 8*d, 1.8f*d, w - 4.5f*d, 4*d, 1*d, 1*d, p);
@@ -1524,6 +2308,14 @@ public final class YuliBarModule extends XposedModule {
                     canvas.drawLine(px, cy - 2.2f*d, px, cy + 2.2f*d, p);
                     float mx = w * 0.72f;
                     canvas.drawLine(mx - 2.2f*d, cy, mx + 2.2f*d, cy, p);
+                    // isi baterai
+                    float invFill = Math.max(0f, (w - 4*d) * frac);
+                    if (invFill > 1.5f*d) {
+                        p.setStyle(Paint.Style.FILL);
+                        p.setColor(fillColor);
+                        canvas.drawRoundRect(2.5f*d, 5.5f*d, 2.5f*d + invFill, h - 2.5f*d,
+                                2f*d, 2f*d, p);
+                    }
 
                 } else if ("faintui".equals(style)) {
                     p.setStyle(Paint.Style.STROKE);
@@ -1566,20 +2358,23 @@ public final class YuliBarModule extends XposedModule {
                     canvas.restore();
 
                 } else {
-                    float radius = (h - 3*d) / 2f;
+                    // iOS 16 Horizontal (eks Stock ROM)
+                    float radius = (h - 5.6f*d) / 2f;
+                    float left = 1.0f*d, right = w - 5.0f*d;
+                    int outlineColor = charging ? fillColor : tint;
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(1.7f * d);
+                    p.setColor(outlineColor);
+                    canvas.drawRoundRect(left, 2.8f*d, right, h - 2.8f*d, radius, radius, p);
                     p.setStyle(Paint.Style.FILL);
-                    p.setColor(tint);
-                    canvas.drawRoundRect(1*d, 2*d, w - 4*d, h - 2*d, radius, radius, p);
-                    p.setColor(Color.parseColor("#55000000"));
-                    float splitX = 1*d + (w - 5*d) * frac;
-                    canvas.drawRoundRect(splitX, 2*d, w - 4*d, h - 2*d, radius, radius, p);
-                    p.setColor(tint);
-                    canvas.drawRoundRect(w - 3.5f*d, 6*d, w - 0.5f*d, h - 6*d, 1*d, 1*d, p);
-                    textPaint.setColor(Color.parseColor("#121212"));
-                    textPaint.setTextSize(h * 0.68f);
-                    Paint.FontMetrics fm = textPaint.getFontMetrics();
-                    float baseline = h / 2f - (fm.ascent + fm.descent) / 2f;
-                    canvas.drawText(String.valueOf(level), (w - 3*d) / 2f, baseline, textPaint);
+                    canvas.drawRoundRect(right, h * 0.38f, w - 0.8f*d, h * 0.62f, 1.2f*d, 1.2f*d, p);
+                    float inL = left + 2.6f*d, inR = right - 2.6f*d;
+                    float fw = Math.max(0f, inR - inL) * frac;
+                    if (fw > 1.2f*d) {
+                        p.setColor(fillColor);
+                        canvas.drawRoundRect(inL, 4.8f*d, inL + fw, h - 4.8f*d,
+                                Math.max(1f, radius - 1.6f*d), Math.max(1f, radius - 1.6f*d), p);
+                    }
                 }
 
                 if (drawInsidePercent && !"stock17".equals(style)) {
