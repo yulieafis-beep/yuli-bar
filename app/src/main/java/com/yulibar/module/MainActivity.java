@@ -17,6 +17,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -148,7 +150,9 @@ public class MainActivity extends Activity {
 
     private final Map<SeekBar, Integer> seekMin = new HashMap<>();
 
-    private TextView badgeView;
+    private TextView badgeView, headerTitle, headerSub, btnBack;
+    private ScrollView mainScroll;
+    private LinearLayout gridContainer;
     private final String[] CATEGORY_NAMES = {
             "Umum", "Jam", "Baterai", "Notifikasi",
             "Sinyal", "Teks 4G", "VoLTE", "Kecepatan"
@@ -157,7 +161,9 @@ public class MainActivity extends Activity {
     private TextView[] gridCardTitles = new TextView[8];
     private LinearLayout[] panelViews = new LinearLayout[8];
     private int currentCategory = 0;
+    private boolean isInDetailView = false;
     private boolean isLoading = false;
+    private Object backCallbackObj = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -167,6 +173,23 @@ public class MainActivity extends Activity {
         loadConfig();
         applyPalette();
         buildUi();
+        setupBackDispatcher();
+    }
+
+    private void setupBackDispatcher() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+            OnBackInvokedCallback cb = () -> {
+                if (isInDetailView) {
+                    showCategoryList();
+                } else {
+                    finish();
+                }
+            };
+            dispatcher.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            backCallbackObj = cb;
+        }
     }
 
     @Override
@@ -178,6 +201,26 @@ public class MainActivity extends Activity {
                 applyPalette();
                 buildUi();
             }
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (isInDetailView) {
+            showCategoryList();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (Build.VERSION.SDK_INT >= 33 && backCallbackObj != null) {
+            try {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                        (OnBackInvokedCallback) backCallbackObj);
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -338,17 +381,38 @@ public class MainActivity extends Activity {
 
         LinearLayout headerLeft = new LinearLayout(this);
         headerLeft.setOrientation(LinearLayout.VERTICAL);
-        TextView tvTitle = new TextView(this);
-        tvTitle.setText("YULI-BAR");
-        tvTitle.setTextColor(colText);
-        tvTitle.setTextSize(20);
-        tvTitle.setTypeface(null, Typeface.BOLD);
-        TextView tvSub = new TextView(this);
-        tvSub.setText("Material Card Grid • Dynamic Wallpaper Theme");
-        tvSub.setTextColor(colSub);
-        tvSub.setTextSize(11);
-        headerLeft.addView(tvTitle);
-        headerLeft.addView(tvSub);
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        btnBack = new TextView(this);
+        btnBack.setText("←");
+        btnBack.setTextColor(colAccent);
+        btnBack.setTextSize(20);
+        btnBack.setTypeface(null, Typeface.BOLD);
+        btnBack.setPadding(0, 0, dp(8), dp(2));
+        btnBack.setVisibility(View.GONE);
+        btnBack.setOnClickListener(v -> showCategoryList());
+        titleRow.addView(btnBack);
+
+        headerTitle = new TextView(this);
+        headerTitle.setText("YULI-BAR");
+        headerTitle.setTextColor(colText);
+        headerTitle.setTextSize(20);
+        headerTitle.setTypeface(null, Typeface.BOLD);
+        headerTitle.setOnClickListener(v -> {
+            if (isInDetailView) showCategoryList();
+        });
+        titleRow.addView(headerTitle);
+
+        headerSub = new TextView(this);
+        headerSub.setText("Pilih kategori pengaturan");
+        headerSub.setTextColor(colSub);
+        headerSub.setTextSize(11);
+
+        headerLeft.addView(titleRow);
+        headerLeft.addView(headerSub);
 
         LinearLayout headerRight = new LinearLayout(this);
         headerRight.setOrientation(LinearLayout.HORIZONTAL);
@@ -385,32 +449,35 @@ public class MainActivity extends Activity {
         mainRoot.addView(header);
 
         // ===== SCROLL CONTENT =====
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
+        mainScroll = new ScrollView(this);
+        mainScroll.setFillViewport(true);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(4), dp(14), dp(16));
-        scroll.addView(content, new ViewGroup.LayoutParams(
+        mainScroll.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        mainRoot.addView(scroll, new LinearLayout.LayoutParams(
+        mainRoot.addView(mainScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // ===== CATEGORY GRID (2 columns x 4 rows) =====
+        // ===== CATEGORY GRID CONTAINER (Hanya tampil di halaman depan) =====
+        gridContainer = new LinearLayout(this);
+        gridContainer.setOrientation(LinearLayout.VERTICAL);
+
         for (int rowIdx = 0; rowIdx < 4; rowIdx++) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowLp.bottomMargin = dp(8);
+            rowLp.bottomMargin = dp(10);
 
             for (int colIdx = 0; colIdx < 2; colIdx++) {
                 final int catIdx = rowIdx * 2 + colIdx;
                 LinearLayout card = new LinearLayout(this);
                 card.setGravity(Gravity.CENTER_VERTICAL);
-                card.setPadding(dp(12), dp(12), dp(12), dp(12));
+                card.setPadding(dp(14), dp(16), dp(14), dp(16));
                 TextView tv = new TextView(this);
                 tv.setText(CATEGORY_NAMES[catIdx]);
-                tv.setTextSize(13);
+                tv.setTextSize(14);
                 tv.setTypeface(null, Typeface.BOLD);
                 card.addView(tv);
 
@@ -424,8 +491,9 @@ public class MainActivity extends Activity {
                 gridCards[catIdx] = card;
                 gridCardTitles[catIdx] = tv;
             }
-            content.addView(row, rowLp);
+            gridContainer.addView(row, rowLp);
         }
+        content.addView(gridContainer);
 
         // ===== PANEL CONTAINERS =====
         // 0: UMUM
@@ -523,7 +591,7 @@ public class MainActivity extends Activity {
         panelViews[7] = p7;
 
         for (int i = 0; i < 8; i++) {
-            panelViews[i].setVisibility(i == currentCategory ? View.VISIBLE : View.GONE);
+            panelViews[i].setVisibility(View.GONE);
             content.addView(panelViews[i]);
         }
 
@@ -578,13 +646,40 @@ public class MainActivity extends Activity {
         setContentView(mainRoot);
 
         wireListeners();
-        switchCategory(currentCategory);
+        if (isInDetailView) {
+            applyDetailState(currentCategory);
+        } else {
+            showCategoryList();
+        }
         updateBadge();
         isLoading = false;
     }
 
+    private void showCategoryList() {
+        isInDetailView = false;
+        if (gridContainer != null) gridContainer.setVisibility(View.VISIBLE);
+        for (int i = 0; i < 8; i++) {
+            if (panelViews[i] != null) panelViews[i].setVisibility(View.GONE);
+            if (gridCards[i] != null) {
+                gridCards[i].setBackground(roundBg(colCard, colBorder, 14, 1));
+                gridCardTitles[i].setTextColor(colText);
+            }
+        }
+        if (headerTitle != null) headerTitle.setText("YULI-BAR");
+        if (headerSub != null) headerSub.setText("Pilih kategori pengaturan");
+        if (btnBack != null) btnBack.setVisibility(View.GONE);
+        if (mainScroll != null) mainScroll.scrollTo(0, 0);
+        updateBadge();
+    }
+
     private void switchCategory(int idx) {
+        isInDetailView = true;
+        applyDetailState(idx);
+    }
+
+    private void applyDetailState(int idx) {
         currentCategory = idx;
+        if (gridContainer != null) gridContainer.setVisibility(View.GONE);
         for (int i = 0; i < 8; i++) {
             if (panelViews[i] != null) {
                 panelViews[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
@@ -599,6 +694,10 @@ public class MainActivity extends Activity {
                 gridCardTitles[i].setTextColor(active ? Color.WHITE : colText);
             }
         }
+        if (headerTitle != null) headerTitle.setText(CATEGORY_NAMES[idx]);
+        if (headerSub != null) headerSub.setText("Pengaturan " + CATEGORY_NAMES[idx]);
+        if (btnBack != null) btnBack.setVisibility(View.VISIBLE);
+        if (mainScroll != null) mainScroll.scrollTo(0, 0);
         updateBadge();
     }
 
